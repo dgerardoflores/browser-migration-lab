@@ -28,7 +28,7 @@ test('compares cloned IndexedDB keys and rejects a no-op upgrade', async ({ page
     const { compareIds, compareFields, openDatabase, runMigration } = await import('/src/index.js');
     const before = [{ id: ['order', new Date(1000), new Uint8Array([1, 2])], detail: { at: new Date(2000) } }];
     const after = structuredClone(before);
-    const report = await runMigration({
+    const report = await runMigration({ schemaCheck: 'version-only',
       indexedDB,
       create: async ({ name, signal }) => {
         const db = await openDatabase(indexedDB, name, 1, current => current.createObjectStore('orders'), { signal });
@@ -114,4 +114,36 @@ test('an open connection in another tab blocks an upgrade until it closes', asyn
     }), name);
     await other.close();
   }
+});
+
+test('reuses the distributed multi-tab helpers', async ({ context }) => {
+  const { checkBlockedUpgrade, withMigrationTabs } = await import('../../src/playwright.js');
+  const url = 'http://127.0.0.1:4173';
+  const result = await checkBlockedUpgrade({ context, url });
+  expect(result).toEqual({ blocked: true, change: { oldVersion: 1, newVersion: 2 }, version: 2 });
+  const origins = await withMigrationTabs({ context, url }, ({ first, second }) => [first.url(), second.url()]);
+  expect(origins).toEqual([url + '/', url + '/']);
+});
+
+test('runs a suite and paginated summaries against native IndexedDB', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { createMigrationSuite, nativeAdapter, openDatabase } = await import('/src/index.js');
+    const adapter = nativeAdapter((name, version, { signal }) =>
+      openDatabase(indexedDB, name, version, (db, transaction, event) => {
+        if (event.oldVersion === 0) db.createObjectStore('orders', { keyPath: 'id' });
+        if (version === 2) transaction.objectStore('orders').createIndex('byTotal', 'total');
+      }, { signal }));
+    const suite = createMigrationSuite({
+      adapter,
+      fixtures: () => ({ orders: [{ id: 1, total: 10 }, { id: 2, total: 20 }] }),
+      stores: [{ name: 'orders', summary: { sum: ['total'], pageSize: 1 } }]
+    });
+    const report = await suite.run({ includeSnapshots: true });
+    return { passed: report.passed, before: report.before, after: report.after };
+  });
+  expect(result.passed).toBe(true);
+  expect(result.before.orders).toMatchObject({ count: 2, sums: { total: 30 } });
+  expect(result.before.orders.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+  expect(result.after).toEqual(result.before);
 });

@@ -6,6 +6,7 @@ const root = new URL('../', import.meta.url);
 const allowed = new Set([
   'demo/index.html', 'demo/app.js', 'demo/scenario.js',
   'src/index.js', 'src/database.js', 'src/compare.js', 'src/runner.js',
+  'src/suite.js', 'src/summary.js', 'src/fingerprint.js', 'src/adapters/native.js',
   'examples/invoices/database.js', 'examples/invoices/check.js'
 ]);
 const mime = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8' };

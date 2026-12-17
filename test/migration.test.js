@@ -37,7 +37,7 @@ test('a committed migration that drops a record is detected', async () => {
 
 test('failed callbacks still clean up the isolated database', async () => {
   const factory = new IDBFactory();
-  await assert.rejects(runMigration({
+  await assert.rejects(runMigration({ schemaCheck: 'version-only',
     indexedDB: factory,
     async create({ name }) {
       const db = await openDatabase(factory, name, 1, d => d.createObjectStore('items'));
@@ -120,7 +120,7 @@ test('field comparison deeply matches cloned dates, binary values and nested obj
 
 test('a no-op migration cannot pass without reaching the requested version', async () => {
   const factory = new IDBFactory();
-  const report = await runMigration({
+  const report = await runMigration({ schemaCheck: 'version-only',
     indexedDB: factory,
     fromVersion: 1,
     toVersion: 2,
@@ -150,7 +150,7 @@ test('expected migration abort passes only after schema and data roll back', asy
 
 test('schema verification detects missing indexes even when record data is unchanged', async () => {
   const factory = new IDBFactory();
-  const report = await runMigration({
+  const report = await runMigration({ schemaCheck: 'version-only',
     indexedDB: factory,
     fromVersion: 1,
     toVersion: 2,
@@ -205,7 +205,7 @@ test('migration matrix covers historical versions, version jumps and idempotent 
       ...(version >= 2 ? [{ name: 'meta', keyPath: null, autoIncrement: false, indexes: [] }] : [])
     ]
   });
-  const result = await runMigrationMatrix({
+  const result = await runMigrationMatrix({ schemaCheck: 'version-only',
     indexedDB: factory,
     create: async ({ name, fromVersion, signal }) => {
       const db = await openDatabase(factory, name, fromVersion, current => {
@@ -242,7 +242,7 @@ test('migration matrix covers historical versions, version jumps and idempotent 
 test('a stalled callback times out, receives an abort signal and still cleans up', async () => {
   const factory = new IDBFactory();
   let callbackSignal;
-  await assert.rejects(runMigration({
+  await assert.rejects(runMigration({ schemaCheck: 'version-only',
     indexedDB: factory,
     timeoutMs: 20,
     create({ signal }) {
@@ -260,7 +260,7 @@ test('a stalled callback times out, receives an abort signal and still cleans up
 test('cleanup failures remain attached when a callback has an open connection', async () => {
   const factory = new IDBFactory();
   let openConnection;
-  await assert.rejects(runMigration({
+  await assert.rejects(runMigration({ schemaCheck: 'version-only',
     indexedDB: factory,
     timeoutMs: 20,
     create({ name }) {
@@ -280,7 +280,7 @@ test('cleanup failures remain attached when a callback has an open connection', 
 
 test('a timeout cannot count as an expected migration failure', async () => {
   const factory = new IDBFactory();
-  await assert.rejects(runMigration({
+  await assert.rejects(runMigration({ schemaCheck: 'version-only',
     indexedDB: factory,
     timeoutMs: 200,
     create: async ({ name, signal }) => {
@@ -296,7 +296,7 @@ test('a timeout cannot count as an expected migration failure', async () => {
 
 test('an expected failure still detects data committed before the error', async () => {
   const factory = new IDBFactory();
-  const report = await runMigration({
+  const report = await runMigration({ schemaCheck: 'version-only',
     indexedDB: factory,
     create: async ({ name, signal }) => {
       const db = await openDatabase(factory, name, 1, current => {
@@ -330,7 +330,7 @@ test('an expected failure still detects data committed before the error', async 
 
 test('a repeated migration reports changes to data', async () => {
   const factory = new IDBFactory();
-  const report = await runMigration({
+  const report = await runMigration({ schemaCheck: 'version-only',
     indexedDB: factory,
     verifyIdempotent: true,
     create: async ({ name, signal }) => {

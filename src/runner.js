@@ -80,6 +80,7 @@ export async function runMigration({
   timeoutMs = 5000,
   includeSnapshots = false,
   expectedSchema,
+  schemaCheck = 'required',
   expectedMigrationFailure = false,
   verifyIdempotent = false,
   equalsSnapshot = deepEqual,
@@ -100,6 +101,10 @@ export async function runMigration({
     throw new TypeError('includeSnapshots, verifyIdempotent and equalsSnapshot are invalid');
   }
   if (verifySchema !== undefined && typeof verifySchema !== 'function') throw new TypeError('verifySchema must be a function');
+  if (!['required', 'version-only'].includes(schemaCheck)) throw new TypeError('Invalid schemaCheck');
+  if (schemaCheck === 'required' && !expectedSchema && !verifySchema) {
+    throw new TypeError('Provide expectedSchema or verifySchema, or explicitly select schemaCheck: version-only');
+  }
   if (!Number.isSafeInteger(seed)) throw new TypeError('seed must be a safe integer');
   if (typeof scenario !== 'string' || !scenario.trim()) throw new TypeError('scenario must be a non-empty string');
   if (!Number.isSafeInteger(fromVersion) || fromVersion < 1 || !Number.isSafeInteger(toVersion) || toVersion <= fromVersion) {

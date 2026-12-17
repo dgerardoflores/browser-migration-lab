@@ -28,11 +28,13 @@ export interface Page<T> {
   rows: T[];
   hasMore: boolean;
   nextKey?: IDBValidKey;
+  keys?: IDBValidKey[];
 }
 export function readPage<T = unknown>(db: IDBDatabase, storeName: string, options?: {
   query?: IDBValidKey | IDBKeyRange;
   afterKey?: IDBValidKey;
   limit?: number;
+  includeKeys?: boolean;
   keyRange?: Pick<typeof IDBKeyRange, 'lowerBound'>;
   signal?: AbortSignal;
 }): Promise<Page<T>>;
@@ -118,6 +120,7 @@ export interface MigrationOptions<T> {
   timeoutMs?: number;
   includeSnapshots?: boolean;
   expectedSchema?: DatabaseSchema;
+  schemaCheck?: 'required' | 'version-only';
   expectedMigrationFailure?: boolean | ((error: unknown) => boolean);
   verifyIdempotent?: boolean;
   equalsSnapshot?: (before: T, after: T) => boolean;
@@ -146,3 +149,58 @@ export interface MigrationMatrixResult<T> {
 }
 export function runMigrationMatrix<T = unknown>(options: Omit<MigrationOptions<T>,
   'scenario' | 'fromVersion' | 'toVersion' | 'seed'> & { cases: MigrationCase[] }): Promise<MigrationMatrixResult<T>>;
+
+export interface MigrationAdapter {
+  versionScale: number;
+  open(name: string, version: number, context: MigrationContext):
+    Promise<{ db: IDBDatabase; close(): void }>;
+}
+export function nativeAdapter(open: (name: string, version: number, context: MigrationContext) =>
+  IDBDatabase | Promise<IDBDatabase>): MigrationAdapter;
+
+export interface SummaryOptions {
+  sum?: readonly string[];
+  pageSize?: number;
+}
+export interface StoreSummary {
+  count: number;
+  sums: Record<string, number>;
+  fingerprint?: string;
+  issues?: MigrationIssue[];
+}
+export function readSummary(db: IDBDatabase, store: string, options?: SummaryOptions & {
+  keyRange?: Pick<typeof IDBKeyRange, 'lowerBound'>;
+  signal?: AbortSignal;
+  required?: readonly string[];
+  fingerprint?: boolean | readonly string[];
+}): Promise<StoreSummary>;
+
+export interface SuiteStore {
+  name: string;
+  key?: string;
+  fields?: readonly string[];
+  required?: readonly string[];
+  maxRecords?: number;
+  summary?: SummaryOptions;
+  optional?: boolean;
+  preserve?: boolean;
+}
+export type SuiteSnapshot = Record<string, unknown[] | StoreSummary | null>;
+export interface SuiteOptions {
+  adapter: MigrationAdapter;
+  indexedDB?: IDBFactory;
+  keyRange?: Pick<typeof IDBKeyRange, 'lowerBound'>;
+  stores: readonly SuiteStore[];
+  fixtures: (context: MigrationContext & { version: number }) =>
+    Record<string, readonly unknown[]> | Promise<Record<string, readonly unknown[]>>;
+  allowEmpty?: boolean;
+  verify?: (before: SuiteSnapshot, after: SuiteSnapshot, context: MigrationContext) =>
+    MigrationIssue[] | Promise<MigrationIssue[]>;
+}
+export type SuiteRunOptions = Omit<MigrationOptions<SuiteSnapshot>,
+  'indexedDB' | 'create' | 'migrate' | 'snapshot' | 'verify' | 'verifySchema' | 'equalsSnapshot' | 'schemaCheck'> & {
+    schemaCheck?: 'fresh' | 'version-only';
+  };
+export function createMigrationSuite(options: SuiteOptions): {
+  run(options?: SuiteRunOptions): Promise<MigrationReport<SuiteSnapshot>>;
+};

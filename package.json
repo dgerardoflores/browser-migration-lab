@@ -1,10 +1,13 @@
 {
   "name": "browser-migration-lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Reproducible IndexedDB migration tests with isolated databases and invariant checks.",
   "type": "module",
   "files": [
-    "src"
+    "src",
+    "docs/usage.md",
+    "docs/integrations.md",
+    "examples/album-panini"
   ],
   "publishConfig": {
     "access": "public"
@@ -13,6 +16,18 @@
     ".": {
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
+    },
+    "./adapters/dexie": {
+      "types": "./src/adapters/dexie.d.ts",
+      "default": "./src/adapters/dexie.js"
+    },
+    "./adapters/idb": {
+      "types": "./src/adapters/idb.d.ts",
+      "default": "./src/adapters/idb.js"
+    },
+    "./playwright": {
+      "types": "./src/playwright.d.ts",
+      "default": "./src/playwright.js"
     }
   },
   "types": "./src/index.d.ts",
@@ -35,7 +50,9 @@
   "license": "MIT",
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "dexie": "^4.4.7",
     "fake-indexeddb": "^6.2.9",
+    "idb": "^8.0.4",
     "typescript": "^7.0.2"
   },
   "repository": {
@@ -45,5 +62,17 @@
   "bugs": {
     "url": "https://github.com/dgerardoflores/browser-migration-lab/issues"
   },
-  "homepage": "https://github.com/dgerardoflores/browser-migration-lab#readme"
+  "homepage": "https://github.com/dgerardoflores/browser-migration-lab#readme",
+  "peerDependencies": {
+    "@playwright/test": ">=1.40.0 <2",
+    "idb": ">=7.0.0 <9"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    },
+    "idb": {
+      "optional": true
+    }
+  }
 }

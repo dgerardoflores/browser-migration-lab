@@ -103,7 +103,7 @@ export function readAll(db, storeName, { maxRecords = 10000, signal } = {}) {
 }
 
 export function readPage(db, storeName, {
-  query, afterKey, limit = 500, keyRange = globalThis.IDBKeyRange, signal
+  query, afterKey, limit = 500, keyRange = globalThis.IDBKeyRange, signal, includeKeys = false
 } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10000) {
     return Promise.reject(new TypeError('limit must be an integer from 1 to 10000'));
@@ -124,7 +124,9 @@ export function readPage(db, storeName, {
       const keys = keysRequest.result;
       const hasMore = records.length > limit;
       const rows = records.slice(0, limit);
-      return { rows, hasMore, nextKey: rows.length ? keys[rows.length - 1] : undefined };
+      const page = { rows, hasMore, nextKey: rows.length ? keys[rows.length - 1] : undefined };
+      if (includeKeys) page.keys = keys.slice(0, limit);
+      return page;
     };
   });
 }
