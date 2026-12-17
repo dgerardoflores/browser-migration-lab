@@ -1,7 +1,7 @@
 {
   "name": "browser-migration-lab",
   "version": "0.1.0",
-  "description": "Reproducible IndexedDB migration tests with isolated databases and domain invariants.",
+  "description": "Reproducible IndexedDB migration tests with isolated databases and invariant checks.",
   "type": "module",
   "private": true,
   "exports": {
@@ -29,5 +29,10 @@
   "devDependencies": {
     "fake-indexeddb": "^6.2.9",
     "typescript": "^7.0.2"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dgerardoflores/browser-migration-lab.git"
+  },
+  "homepage": "https://github.com/dgerardoflores/browser-migration-lab#readme"
 }
