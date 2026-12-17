@@ -1,0 +1,33 @@
+{
+  "name": "browser-migration-lab",
+  "version": "0.1.0",
+  "description": "Reproducible IndexedDB migration tests with isolated databases and domain invariants.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "types": "./src/index.d.ts",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node demo/server.mjs",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "keywords": [
+    "indexeddb",
+    "migration",
+    "testing",
+    "browser"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.0.2"
+  }
+}
