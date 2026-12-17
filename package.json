@@ -15,7 +15,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
     "demo": "node demo/server.mjs",
     "typecheck": "tsc --project tsconfig.json"
   },
