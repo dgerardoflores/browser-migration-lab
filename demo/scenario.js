@@ -1,4 +1,7 @@
-import { openDatabase, readAll, compareIds, runMigration } from '../src/index.js';
+import {
+  openDatabase, readAll, compareIds, compareFields,
+  checkRequiredFields, checkUnique, runMigration
+} from '../src/index.js';
 
 // Deterministic synthetic data, with no personal information.
 export function makeOrders(seed) {
@@ -9,8 +12,8 @@ export function makeOrders(seed) {
   });
 }
 
-async function create({ indexedDB, name, seed, timeoutMs }) {
-  const db = await openDatabase(indexedDB, name, 1, database => {
+async function create({ indexedDB, name, seed, fromVersion, timeoutMs }) {
+  const db = await openDatabase(indexedDB, name, fromVersion, database => {
     const store = database.createObjectStore('orders', { keyPath: 'id' });
     for (const order of makeOrders(seed)) store.add(order);
   }, { timeoutMs });
@@ -26,8 +29,8 @@ async function snapshot({ indexedDB, name, timeoutMs }) {
 export function runOrdersDemo(indexedDB, { broken = false, seed = 1842 } = {}) {
   return runMigration({
     indexedDB, seed, create, snapshot,
-    async migrate({ indexedDB, name, timeoutMs }) {
-      const db = await openDatabase(indexedDB, name, 2, (_database, transaction) => {
+    async migrate({ indexedDB, name, toVersion, timeoutMs }) {
+      const db = await openDatabase(indexedDB, name, toVersion, (_database, transaction) => {
         const request = transaction.objectStore('orders').openCursor();
         request.onsuccess = () => {
           const cursor = request.result;
@@ -41,17 +44,15 @@ export function runOrdersDemo(indexedDB, { broken = false, seed = 1842 } = {}) {
       db.close();
     },
     verify(before, after) {
-      const issues = compareIds(before, after);
-      const amounts = new Map(before.map(order => [order.id, order.cents]));
-      for (const order of after) {
-        if (amounts.has(order.id) && amounts.get(order.id) !== order.cents) {
-          issues.push({ code: 'AMOUNT_CHANGED', message: `Changed amount for order ${order.id}` });
-        }
-        if (order.currency !== 'USD') {
-          issues.push({ code: 'INVALID_CURRENCY', message: `Invalid currency for order ${order.id}` });
-        }
-      }
-      return issues;
+      return [
+        ...compareIds(before, after),
+        ...compareFields(before, after, { fields: ['cents'] }),
+        ...checkRequiredFields(after, ['currency']),
+        ...checkUnique(after, 'id'),
+        ...after.filter(order => order.currency !== 'USD').map(order => ({
+          code: 'INVALID_CURRENCY', message: `Invalid currency for order ${order.id}`
+        }))
+      ];
     }
   });
 }

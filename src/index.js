@@ -102,6 +102,143 @@ export function compareIds(before, after, key = 'id') {
   return issues;
 }
 
+function readPath(value, path) {
+  return path.split('.').reduce((current, part) => current?.[part], value);
+}
+
+function describeRecord(row, index, key) {
+  const id = row?.[key];
+  return id == null ? `row ${index}` : `${key} ${String(id)}`;
+}
+
+/** Report records missing one or more required fields. Dot paths are supported. */
+export function checkRequiredFields(rows, fields) {
+  if (!Array.isArray(rows) || !Array.isArray(fields)) {
+    throw new TypeError('rows and fields must be arrays');
+  }
+  const issues = [];
+  rows.forEach((row, index) => {
+    for (const field of fields) {
+      if (typeof field !== 'string' || field.length === 0) {
+        throw new TypeError('field names must be non-empty strings');
+      }
+      const value = readPath(row, field);
+      if (value == null || (typeof value === 'string' && value.trim() === '')) {
+        issues.push({
+          code: 'MISSING_FIELD',
+          message: `Missing required field "${field}" in ${describeRecord(row, index, 'id')}`,
+          path: field,
+          recordIndex: index
+        });
+      }
+    }
+  });
+  return issues;
+}
+
+/** Report missing or duplicate values in a field. Values should be scalar keys. */
+export function checkUnique(rows, field) {
+  if (!Array.isArray(rows) || typeof field !== 'string' || field.length === 0) {
+    throw new TypeError('rows must be an array and field must be a non-empty string');
+  }
+  const issues = [];
+  const seen = new Map();
+  rows.forEach((row, index) => {
+    const value = readPath(row, field);
+    if (value == null || (typeof value === 'string' && value.trim() === '')) {
+      issues.push({
+        code: 'MISSING_UNIQUE_VALUE',
+        message: `Missing unique value "${field}" in row ${index}`,
+        path: field,
+        recordIndex: index
+      });
+    } else if (!['string', 'number', 'boolean', 'bigint'].includes(typeof value)) {
+      throw new TypeError(`Unique field "${field}" must contain scalar values`);
+    } else if (seen.has(value)) {
+      issues.push({
+        code: 'DUPLICATE_VALUE',
+        message: `Duplicate "${field}" value: ${String(value)}`,
+        path: field,
+        recordIndex: index
+      });
+    } else {
+      seen.set(value, index);
+    }
+  });
+  return issues;
+}
+
+/** Report foreign keys that do not resolve to an ID in targetIds. */
+export function checkReferences(rows, { field, targetIds, allowNull = false } = {}) {
+  if (!Array.isArray(rows) || typeof field !== 'string' || field.length === 0 ||
+      targetIds == null || typeof targetIds[Symbol.iterator] !== 'function') {
+    throw new TypeError('rows, field and an iterable targetIds are required');
+  }
+  const targets = new Set(targetIds);
+  for (const id of targets) {
+    if (!['string', 'number', 'boolean', 'bigint'].includes(typeof id)) {
+      throw new TypeError('targetIds must contain scalar values');
+    }
+  }
+  const issues = [];
+  rows.forEach((row, index) => {
+    const value = readPath(row, field);
+    if (value == null || (typeof value === 'string' && value.trim() === '')) {
+      if (!allowNull) {
+        issues.push({
+          code: 'MISSING_REFERENCE',
+          message: `Missing reference "${field}" in row ${index}`,
+          path: field,
+          recordIndex: index
+        });
+      }
+    } else if (!targets.has(value)) {
+      issues.push({
+        code: 'DANGLING_REFERENCE',
+        message: `Reference "${field}" does not resolve: ${String(value)}`,
+        path: field,
+        recordIndex: index
+      });
+    }
+  });
+  return issues;
+}
+
+/** Compare selected fields for records that share an ID across two snapshots. */
+export function compareFields(before, after, {
+  key = 'id', fields = [], equals = Object.is
+} = {}) {
+  if (!Array.isArray(before) || !Array.isArray(after) || !Array.isArray(fields) ||
+      typeof key !== 'string' || typeof equals !== 'function') {
+    throw new TypeError('before, after, fields and a comparison key are required');
+  }
+  const oldRows = new Map();
+  for (const row of before) {
+    const id = row?.[key];
+    if (id != null && !oldRows.has(id)) oldRows.set(id, row);
+  }
+  const issues = [];
+  after.forEach((row, index) => {
+    const id = row?.[key];
+    if (id == null || !oldRows.has(id)) return;
+    const oldRow = oldRows.get(id);
+    for (const field of fields) {
+      if (typeof field !== 'string' || field.length === 0) {
+        throw new TypeError('field names must be non-empty strings');
+      }
+      if (!equals(readPath(oldRow, field), readPath(row, field))) {
+        issues.push({
+          code: 'FIELD_CHANGED',
+          message: `Field "${field}" changed for ${key} ${String(id)}`,
+          path: field,
+          recordIndex: index
+        });
+      }
+    }
+  });
+  return issues;
+}
+
 function deleteDatabase(indexedDB, name, timeoutMs) {
   return new Promise((resolve, reject) => {
     let request;
@@ -117,24 +254,58 @@ function deleteDatabase(indexedDB, name, timeoutMs) {
  * Callbacks must close every connection they open, including on failure.
  */
 export async function runMigration({ indexedDB = globalThis.indexedDB, seed = 1,
+  scenario = 'migration', fromVersion = 1, toVersion = 2,
   create, migrate, snapshot, verify, timeoutMs = 5000 }) {
   if (!indexedDB) throw new Error('IndexedDB is unavailable');
   if (![create, migrate, snapshot, verify].every(fn => typeof fn === 'function')) {
     throw new TypeError('create, migrate, snapshot and verify are required');
   }
+  if (!Number.isSafeInteger(seed)) throw new TypeError('seed must be a safe integer');
+  if (typeof scenario !== 'string' || scenario.trim() === '') {
+    throw new TypeError('scenario must be a non-empty string');
+  }
+  if (!Number.isSafeInteger(fromVersion) || fromVersion < 1 ||
+      !Number.isSafeInteger(toVersion) || toVersion <= fromVersion) {
+    throw new TypeError('toVersion must be an integer greater than fromVersion');
+  }
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new TypeError('timeoutMs must be positive');
   const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const name = `browser-migration-lab-${id}`;
-  const context = { indexedDB, name, seed, timeoutMs };
+  const context = { indexedDB, name, seed, scenario, fromVersion, toVersion, timeoutMs };
+  const steps = [];
+  const startedAt = globalThis.performance?.now?.() ?? Date.now();
+  const execute = async (stage, callback) => {
+    const start = globalThis.performance?.now?.() ?? Date.now();
+    const result = await callback();
+    const finish = globalThis.performance?.now?.() ?? Date.now();
+    steps.push({ stage, durationMs: Math.max(0, finish - start) });
+    return result;
+  };
   let failure;
   try {
-    await create(context);
-    const before = await snapshot(context);
-    await migrate(context);
-    const after = await snapshot(context);
-    const issues = await verify(before, after);
+    await execute('create', () => create(context));
+    const before = await execute('snapshot-before', () => snapshot(context));
+    await execute('migrate', () => migrate(context));
+    const after = await execute('snapshot-after', () => snapshot(context));
+    const issues = await execute('verify', () => verify(before, after, context));
     if (!Array.isArray(issues)) throw new TypeError('verify must return an array of issues');
-    return { passed: issues.length === 0, seed, before, after, issues };
+    if (issues.some(issue => !issue || typeof issue.code !== 'string' || issue.code.trim() === '' ||
+        typeof issue.message !== 'string')) {
+      throw new TypeError('every issue must include a non-empty code and a message');
+    }
+    const finishedAt = globalThis.performance?.now?.() ?? Date.now();
+    return {
+      passed: issues.length === 0,
+      scenario,
+      fromVersion,
+      toVersion,
+      seed,
+      durationMs: Math.max(0, finishedAt - startedAt),
+      steps,
+      before,
+      after,
+      issues
+    };
   } catch (error) {
     failure = error;
     throw error;
