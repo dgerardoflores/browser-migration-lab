@@ -3,7 +3,12 @@
   "version": "0.1.0",
   "description": "Reproducible IndexedDB migration tests with isolated databases and invariant checks.",
   "type": "module",
-  "private": true,
+  "files": [
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
@@ -17,6 +22,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "demo": "node demo/server.mjs",
+    "example:invoices": "node examples/invoices/run.mjs",
+    "test:browser": "playwright test",
     "typecheck": "tsc --project tsconfig.json"
   },
   "keywords": [
@@ -27,12 +34,16 @@
   ],
   "license": "MIT",
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "fake-indexeddb": "^6.2.9",
     "typescript": "^7.0.2"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/dgerardoflores/browser-migration-lab.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dgerardoflores/browser-migration-lab/issues"
   },
   "homepage": "https://github.com/dgerardoflores/browser-migration-lab#readme"
 }

@@ -27,9 +27,17 @@
         <select id="scenario">
           <option value="good">Migración correcta</option>
           <option value="broken">Migración con pérdida de datos</option>
+          <option value="aborted">Transacción abortada</option>
         </select>
       </label>
+      <label>Desde la versión
+        <select id="from-version"><option value="1">1</option><option value="2">2</option></select>
+      </label>
+      <label>Hasta la versión
+        <select id="to-version"><option value="2">2</option><option value="3" selected>3</option></select>
+      </label>
       <label>Semilla <input id="seed" type="number" value="1842" min="0" max="4294967295" required></label>
+      <label><input id="idempotent" type="checkbox"> Repetir migración para comprobar idempotencia</label>
       <button type="submit">Ejecutar prueba</button>
     </form>
     <section id="result" aria-live="polite">

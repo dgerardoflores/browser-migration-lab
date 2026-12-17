@@ -1,72 +1,148 @@
 # Browser Migration Lab
 
-Pruebas reproducibles de migraciones de IndexedDB. Crea una base aislada, ejecuta la migración de tu aplicación y comprueba que los datos conservan sus reglas.
+Pruebas de migraciones de IndexedDB con bases aisladas. Comprueba versiones, esquemas y datos usando el código de actualización de tu aplicación.
 
-## Demo
+## Instalación
 
-Requiere Node.js 20 o posterior.
+```sh
+npm install browser-migration-lab
+```
+
+La biblioteca usa IndexedDB del navegador. En Node puedes proporcionar una fábrica de IndexedDB en la opción `indexedDB`.
+
+## Empezar
+
+Los comandos de esta sección requieren el repositorio.
+
+Requiere Node.js 20 o posterior. Node.js 20 terminó su soporte en marzo de 2026. Para proyectos nuevos usa una versión LTS vigente según el [calendario de Node.js](https://nodejs.org/en/about/previous-releases).
 
 ```sh
 npm ci
+npm test
+npm run example:invoices
+```
+
+El ejemplo convierte importes de facturas a centavos, crea un índice y comprueba que una factura inválida revierte toda la actualización. El ejemplo de Node usa `fake-indexeddb`.
+
+Para abrir la demo interactiva
+
+```sh
 npm run demo
 ```
 
-Abre http://127.0.0.1:4173. Prueba ambos escenarios. La migración defectuosa elimina un pedido y el reporte identifica el ID perdido. Los datos son sintéticos y la base de prueba se elimina al terminar.
+Visita http://127.0.0.1:4173 y elige una migración correcta, con pérdida de datos o abortada.
 
 ## Uso
 
 ```js
-import { runMigration, compareIds, compareFields } from './src/index.js';
+import { runMigration, compareIds, compareFields } from 'browser-migration-lab';
 
 const report = await runMigration({
+  indexedDB,
   scenario: 'orders-v1-to-v2',
   fromVersion: 1,
   toVersion: 2,
-  seed: 1842,
   create: createOldDatabase,
-  migrate: runApplicationUpgrade,
+  migrate: upgradeApplicationDatabase,
   snapshot: readOrders,
-  verify: (before, after) => [
-    ...compareIds(before, after),
-    ...compareFields(before, after, { fields: ['totalCents'] })
-  ]
+  verify: (before, after, { indexedDB }) => [
+    ...compareIds(before, after, 'id', indexedDB),
+    ...compareFields(before, after, { fields: ['totalCents'], indexedDB })
+  ],
+  expectedSchema: {
+    version: 2,
+    stores: [{
+      name: 'orders', keyPath: 'id', autoIncrement: false,
+      indexes: [{ name: 'byStatus', keyPath: 'status', unique: false, multiEntry: false }]
+    }]
+  }
 });
 
-console.log(report.passed, report.durationMs, report.steps, report.issues);
+console.log(report.passed, report.issues, report.schemaIssues);
 ```
 
-Los callbacks reciben `{ indexedDB, name, seed, scenario, fromVersion, toVersion, timeoutMs }`. `create` debe crear la base en `fromVersion` y `migrate` ejecutar el mismo código de actualización que usa tu aplicación hasta `toVersion`. Usa `name` para escribir en la base aislada y cierra cada conexión, también cuando un callback falla.
+Los callbacks reciben `{ indexedDB, name, seed, scenario, fromVersion, toVersion, timeoutMs, signal }`. Crea la base con `name`, ejecuta la actualización de tu aplicación y cierra cada conexión en un bloque `finally`. [El ejemplo de facturas](examples/invoices/check.js) usa el mismo código que [la aplicación](examples/invoices/database.js).
 
-`snapshot` devuelve el estado que recibirán `verify` antes y después de la migración. `verify` devuelve una lista de objetos `{ code, message }`. Si un verificador devuelve una estructura incorrecta, la ejecución falla con un error. El reporte incluye el resultado, las versiones y la duración de cada etapa. La base se elimina al finalizar.
+La versión inicial y la final se leen de IndexedDB. Para comprobar almacenes, claves e índices, proporciona `expectedSchema` o `verifySchema`. Sin ellos se informa el esquema observado y se comprueba la versión destino.
 
-Consulta [demo/scenario.js](demo/scenario.js) para una implementación completa y [src/index.d.ts](src/index.d.ts) para los tipos.
+## Capturas y claves
 
-## API
+- `readAll(db, store, { maxRecords, signal })` admite hasta 10 000 registros por defecto. Si se supera el límite, rechaza la lectura.
+- `readPage(db, store, { limit, afterKey, signal })` devuelve `rows`, `hasMore` y `nextKey`. En Node, pasa también `keyRange: IDBKeyRange` cuando uses `afterKey`.
+- Para bases grandes, recorre páginas dentro de `snapshot` y devuelve un resumen, como conteos y sumas. Las páginas usan transacciones distintas y pueden reflejar escrituras concurrentes.
+- `compareIds`, `compareFields` y `checkReferences` usan `indexedDB.cmp` para comparar claves válidas, incluidas fechas, binarias y compuestas. Pasa la fábrica en Node.
+- `compareFields` compara objetos, arrays, fechas y datos binarios por contenido. Para valores como `Blob`, proporciona `equals` o calcula un resumen en `snapshot`.
 
-- `runMigration(options)` ejecuta los adaptadores y devuelve el reporte.
-- `openDatabase(factory, name, version, upgrade, options)` abre una base. El callback de actualización es síncrono. `options` admite `timeoutMs` y `onBlocked`. Las conexiones devueltas se cierran ante `versionchange`.
-- `readAll(db, storeName)` lee un almacén y espera a que termine la transacción.
-- `compareIds(before, after, key = 'id')` detecta IDs ausentes, duplicados, añadidos o eliminados. Sus IDs deben ser valores escalares. Si una migración cambia IDs intencionalmente o usa claves compuestas, define otro verificador.
-- `compareFields(before, after, { key, fields, equals })` comprueba que los campos elegidos mantengan su valor para los IDs presentes en ambas capturas. `equals` permite definir cómo comparar fechas u objetos.
-- `checkRequiredFields(rows, fields)` comprueba campos ausentes o textos vacíos. Admite rutas como `profile.email`.
-- `checkUnique(rows, field)` informa valores ausentes o duplicados. Usa valores escalares, como texto o números.
-- `checkReferences(rows, { field, targetIds, allowNull })` encuentra referencias escalares que no apuntan a un ID disponible.
+El reporte omite las capturas por defecto. Usa `includeSnapshots: true` para incluirlas. Las capturas siguen en memoria durante la verificación, por lo que conviene resumirlas cuando sean grandes.
 
-## Pruebas
+Un resumen paginado puede contar registros y sumar importes sin conservar cada fila
+
+```js
+import { openDatabase, readPage } from 'browser-migration-lab';
+
+async function snapshotOrders({ indexedDB, name, signal }) {
+  const db = await openDatabase(indexedDB, name, null, undefined, { signal });
+  try {
+    let afterKey;
+    let count = 0;
+    let totalCents = 0;
+    for (;;) {
+      const page = await readPage(db, 'orders', { afterKey, limit: 500, signal });
+      count += page.rows.length;
+      for (const order of page.rows) totalCents += order.totalCents;
+      if (!page.hasMore) return { count, totalCents };
+      afterKey = page.nextKey;
+    }
+  } finally { db.close(); }
+}
+```
+
+El verificador debe comprobar el resumen. Los conteos y sumas pueden coincidir aunque cambien filas individuales.
+
+## Rutas y errores
+
+```js
+import { runMigrationMatrix } from 'browser-migration-lab';
+
+const results = await runMigrationMatrix({
+  indexedDB, create, migrate, snapshot, verify,
+  cases: [
+    { scenario: 'v1-v2', fromVersion: 1, toVersion: 2 },
+    { scenario: 'v1-v3', fromVersion: 1, toVersion: 3, verifyIdempotent: true },
+    { scenario: 'v2-v3', fromVersion: 2, toVersion: 3 }
+  ]
+});
+```
+
+`expectedMigrationFailure` permite comprobar un aborto esperado. Puede ser una función que inspeccione el error y su `cause`. La prueba compara el esquema y la captura tras el aborto con el estado inicial. Un timeout siempre falla.
+
+`timeoutMs` limita la espera de cada callback y de la limpieza. Al vencer, el callback recibe una señal de aborto. El código debe atenderla y cerrar sus conexiones. Un bucle síncrono no puede interrumpirse desde este proceso. Si también falla la limpieza, el error original conserva `cleanupError`.
+
+## Pruebas en navegadores
 
 ```sh
-npm test
+npx playwright install chromium firefox webkit
+npm run test:browser
+npm run typecheck
 ```
 
-Las pruebas de Node usan `fake-indexeddb`. La demo usa IndexedDB del navegador. Aún no hay una suite automatizada entre navegadores ni coordinación entre pestañas. La semilla reproduce los datos sintéticos de la demo, no la planificación del navegador.
+Playwright ejecuta IndexedDB nativo en Chromium, Firefox y WebKit. Incluye migraciones correctas y fallidas, claves compuestas y un bloqueo entre pestañas. CI ejecuta las mismas pruebas.
 
-[Diseño y propuesta de evaluación](docs/paper.md) · [Roadmap](docs/roadmap.md)
+[Diseño](docs/paper.md) · [Roadmap](docs/roadmap.md) · [Tipos](src/index.d.ts)
 
 ## English
 
-A small test harness for IndexedDB migrations. It creates a disposable database, runs your application upgrade and checks domain invariants. Run `npm ci` and `npm run demo`, then open http://127.0.0.1:4173. Choose the broken scenario to see a missing order reported.
+Browser Migration Lab tests IndexedDB upgrades in isolated databases. Run `npm ci`, `npm test` and `npm run example:invoices` for the invoice example. Run `npm run demo` for the browser demo.
 
-Use `runMigration` with `create`, `migrate`, `snapshot` and `verify` callbacks. The context includes the isolated database name, seed and source and target versions. Close each connection after a callback. The report records the result and duration of each stage. See [demo/scenario.js](demo/scenario.js) and [the types](src/index.d.ts). Node tests use fake-indexeddb; the demo uses the browser's native IndexedDB. Cross-browser automation and a reusable multi-tab scenario are planned.
+Install with `npm install browser-migration-lab`. The package includes TypeScript declarations and uses native IndexedDB in browsers. The demo commands require a repository checkout.
+
+Use `runMigration` with your application's create, migrate, snapshot and verify callbacks. Close database connections in `finally` blocks and pass the callback's abort signal to asynchronous operations. The runner checks actual database versions. Supply `expectedSchema` or `verifySchema` to check stores, key paths and indexes.
+
+`readAll` has a default limit of 10,000 records. Use `readPage` and return a compact summary from `snapshot` for large stores. Reports omit snapshots unless `includeSnapshots` is enabled. `runMigrationMatrix` covers historical versions and `verifyIdempotent` repeats an upgrade.
+
+Use `expectedMigrationFailure` to check rollback. Each callback has its own timeout. Callbacks must cooperate with cancellation. Run `npx playwright install chromium firefox webkit` and `npm run test:browser` to exercise native IndexedDB and multiple tabs.
+
+See the [invoice example](examples/invoices/check.js) and [API types](src/index.d.ts).
 
 ## License
 
