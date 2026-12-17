@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Standardize the bilingual README and use pnpm for development and CI.
+
 ## 0.2.0
 
 - Add migration suites, Dexie and idb adapters, and Playwright tab helpers.

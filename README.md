@@ -2,52 +2,60 @@
 
 Test IndexedDB migrations against historical data, schemas and open browser tabs.
 
-## Install
+Prueba migraciones de IndexedDB con datos históricos, esquemas y pestañas abiertas.
+
+[npm](https://www.npmjs.com/package/browser-migration-lab) · [GitHub](https://github.com/dgerardoflores/browser-migration-lab)
+
+## Install / Instalación
 
 ```sh
-npm install -D browser-migration-lab
+pnpm add -D browser-migration-lab
 ```
 
-## Example
+## Quick start / Inicio rápido
 
-Reuse the function that opens your application's database. Define fixtures and the data you expect to preserve.
+Run in a browser with IndexedDB / Ejecuta en un navegador con IndexedDB
 
 ```js
-import { createMigrationSuite, nativeAdapter } from 'browser-migration-lab';
-import { openOrders } from './orders-db.js';
+import { createMigrationSuite, nativeAdapter, openDatabase } from 'browser-migration-lab';
+
+const adapter = nativeAdapter((name, version, { signal }) =>
+  openDatabase(indexedDB, name, version, (db, tx, event) => {
+    if (event.oldVersion === 0) db.createObjectStore('orders', { keyPath: 'id' });
+    if (version >= 2) tx.objectStore('orders').createIndex('byTotal', 'total');
+  }, { signal }));
 
 const suite = createMigrationSuite({
-  adapter: nativeAdapter(openOrders),
-  fixtures: () => ({ orders: [{ id: 1, totalCents: 1250 }] }),
-  stores: [{ name: 'orders', key: 'id', fields: ['totalCents'] }]
+  adapter,
+  fixtures: () => ({ orders: [{ id: 1, total: 1250 }] }),
+  stores: [{ name: 'orders', fields: ['total'] }]
 });
-
 const report = await suite.run({ fromVersion: 1, toVersion: 2 });
-if (!report.passed) throw new Error(JSON.stringify(report.issues));
+if (!report.passed) throw new Error(JSON.stringify([...report.issues, ...report.schemaIssues]));
 ```
 
-`openOrders(name, version, context)` returns an open native `IDBDatabase`. The suite opens isolated databases, seeds them, runs the upgrade and closes connections. It checks IDs and the fields you list. Add `verify` for transformed data. The suite compares the upgraded schema with a fresh target database by default; pass `expectedSchema` to supply it directly.
+## Features / Funciones
 
-Adapters for [Dexie and idb](docs/integrations.md) and [Playwright tab tests](docs/usage.md#playwright) are included. See the [usage guide](docs/usage.md) for large databases and limitations.
+- Native IndexedDB, Dexie and idb adapters. / Adaptadores para IndexedDB nativo, Dexie e idb.
+- Schema checks and paginated record fingerprints. / Validación de esquemas y huellas de registros por páginas.
+- Playwright helpers for cross-tab upgrades. / Herramientas de Playwright para migraciones entre pestañas.
 
-## Español
+## Notes / Notas
 
-Prueba migraciones de IndexedDB con datos históricos y pestañas abiertas. Instala con `npm install -D browser-migration-lab`.
+Fingerprints require Web Crypto. Fresh-schema checks can run application populate hooks. / Las huellas requieren Web Crypto. La comparación con un esquema nuevo puede ejecutar los hooks de carga de la aplicación.
 
-La suite del ejemplo reutiliza la apertura de tu aplicación. Indica los datos de prueba, los almacenes y los campos que deben conservarse. Para comprobar transformaciones, agrega `verify`.
+## Documentation / Documentación
 
-Consulta las guías de [integración con Dexie e idb](docs/integrations.md) y de [pruebas entre pestañas y paginación](docs/usage.md).
+[Usage](docs/usage.md) · [Dexie and idb](docs/integrations.md) · [Playwright](docs/usage.md#playwright)
 
-## Development
+## Development / Desarrollo
 
 ```sh
-npm ci
-npm test
-npm run typecheck
-npx playwright install chromium firefox webkit
-npm run test:browser
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run typecheck
 ```
 
-Report issues on [GitHub](https://github.com/dgerardoflores/browser-migration-lab/issues).
+## License / Licencia
 
-MIT
+MIT. See [LICENSE](LICENSE).

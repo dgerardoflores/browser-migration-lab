@@ -80,7 +80,7 @@ From a Browser Migration Lab checkout, using Node 22.13 or newer:
 ```sh
 git clone https://github.com/DiegoMinetti/AlbumPanini.git /tmp/album-panini
 git -C /tmp/album-panini checkout --detach 2d12edba5084ba8165b7a2cd3468370d2cf23293
-npm ci
+pnpm install --frozen-lockfile
 node examples/album-panini/run.mjs /tmp/album-panini
 ```
 
