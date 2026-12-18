@@ -6,13 +6,13 @@ Prueba migraciones de IndexedDB con datos históricos, esquemas y pestañas abie
 
 [npm](https://www.npmjs.com/package/browser-migration-lab) · [GitHub](https://github.com/dgerardoflores/browser-migration-lab)
 
-## Install / Instalación
+## Installation / Instalación
 
 ```sh
 pnpm add -D browser-migration-lab
 ```
 
-## Quick start / Inicio rápido
+## Quick Start / Inicio rápido
 
 Run in a browser with IndexedDB / Ejecuta en un navegador con IndexedDB
 
